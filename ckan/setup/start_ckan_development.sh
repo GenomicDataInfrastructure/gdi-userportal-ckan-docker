@@ -45,8 +45,32 @@ then
     echo "[metadata-profiles] failed...not starting CKAN."
     exit 1
 fi
+if [[ -z "${METADATA_PROFILE_CONFIG//[[:space:]]/}" ]]
+then
+    echo "[metadata-profiles] the generator wrote no CKAN options...not starting CKAN."
+    exit 1
+fi
 mapfile -t METADATA_PROFILE_OPTIONS <<< "$METADATA_PROFILE_CONFIG"
-ckan config-tool $CKAN_INI -s app:main "${METADATA_PROFILE_OPTIONS[@]}"
+if ! ckan config-tool $CKAN_INI -s app:main "${METADATA_PROFILE_OPTIONS[@]}"
+then
+    echo "[metadata-profiles] could not write the CKAN options...not starting CKAN."
+    exit 1
+fi
+
+# Same Solr sync as start_ckan.sh: a missing solr_schema module stops the start, any other failure
+# is logged loudly and does not.
+echo "[solr-schema] Syncing the Solr schema"
+if ! PYTHONUSERBASE="${APP_DIR}/.local" python3 -c \
+    'import importlib.util, sys; sys.exit(0 if importlib.util.find_spec("ckanext.gdi_userportal.profile_packs.solr_schema") else 1)'
+then
+    echo "[solr-schema] the installed ckanext-gdi-userportal has no solr_schema module...not starting CKAN."
+    exit 1
+fi
+if ! PYTHONUSERBASE="${APP_DIR}/.local" python3 -m ckanext.gdi_userportal.profile_packs.solr_schema sync \
+    --dataset-schema "${APP_DIR}/generated/dataset.yaml"
+then
+    echo "[solr-schema] WARNING: the Solr schema was not synced, see above. CKAN starts, but fields of the enabled profiles can be missing from the core. After a start that syncs it, run 'ckan search-index rebuild'."
+fi
 
 # Same Solr sync as start_ckan.sh; a failure never stops CKAN.
 echo "[solr-schema] Syncing the Solr schema"
