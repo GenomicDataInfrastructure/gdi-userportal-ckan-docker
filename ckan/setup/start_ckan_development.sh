@@ -6,18 +6,18 @@
 
 # The development start. The steps it shares with the production start are in start_ckan_common.sh.
 # shellcheck source=ckan/setup/start_ckan_common.sh
-. "${APP_DIR}/start_ckan_common.sh"
+. "${APP_DIR}/start_ckan_common.sh" || exit 1
 
 # The development image always runs with debug on, whatever CKAN___DEBUG says.
 echo "Enabling debug mode"
-ckan config-tool "$CKAN_INI" -s DEFAULT "debug = true"
+config_set -s DEFAULT "debug = true"
 
 set_secret_keys
 set_extension_keys
 
 # Update the plugins setting in the ini file with the values defined in the env var
 echo "Loading the following plugins: $CKAN__PLUGINS"
-ckan config-tool "$CKAN_INI" "ckan.plugins = $CKAN__PLUGINS"
+config_set "ckan.plugins = $CKAN__PLUGINS"
 
 # Install the extensions of src/ early, so CKAN CLI commands that load plugins
 # (db init/upgrade, custom CLI, etc.) don't randomly fail on fresh volumes.

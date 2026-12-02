@@ -46,7 +46,8 @@ jobs:
           run: "cache-dependencies,cache-scan-results,labels,analyzer,evaluator,advisor,reporter,upload-results"
 
   # Works out the next version only. The tag is created by the release, after the image is built and
-  # scanned, so a failed build leaves no tag behind.
+  # pushed, so a failed build leaves no tag behind. The Trivy scan is advisory for now (see the
+  # continue-on-error below), so it does not hold the release back.
   versioning:
     runs-on: ubuntu-latest
     needs: ort

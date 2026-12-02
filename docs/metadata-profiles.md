@@ -48,6 +48,7 @@ ckanext.dcat.metadata_profiles.main = gdi_current
 ckanext.dcat.metadata_profiles.<pack>.rdf_profiles = <RDF profile chain of the pack>
 ckanext.dcat.rdf.profiles = <chain of the main profile>      # the existing key, so every current path keeps working
 scheming.dataset_schemas = file:///srv/app/generated/dataset.yaml <series schema of the first listed pack that has one>
+scheming.presets = <the presets the generated schema uses: scheming, dcat, fluent, gdi_userportal, dataset_series>
 ```
 
 The container does not start when the configuration is wrong: an unknown pack (the message lists
@@ -300,8 +301,11 @@ fields of the enabled profiles to the core as explicit fields (multi valued when
 and applies changes of `solr/schema.xml` through the Solr Schema API.
 It reads every dataset schema CKAN is configured with (`scheming.dataset_schemas`: the generated dataset
 schema and the series schema), and removes the explicit fields that none of them and `solr/schema.xml` describe any
-more (for example those of a field that a profile no longer has). `--keep-leftovers` leaves them in place. A
-failure does not stop CKAN (see the `[solr-schema]` lines of the container log). After it reports changes, run `sh bin/ckan search-index rebuild` so that datasets indexed
+more (for example those of a field that a profile no longer has). `--keep-leftovers` leaves them in place.
+A ckanext-gdi-userportal without the `solr_schema` module stops the start, like a missing generator. Any
+other failure, such as Solr not answering, does not stop CKAN: the start logs a `[solr-schema] WARNING`
+and search keeps the schema the core has, so check the `[solr-schema]` lines of the container log after
+a start. After it reports changes, run `sh bin/ckan search-index rebuild` so that datasets indexed
 earlier get the new fields. Preview with `--dry-run`; details in
 `src/ckanext-gdi-userportal/ckanext/gdi_userportal/profile_packs/README.md`.
 
