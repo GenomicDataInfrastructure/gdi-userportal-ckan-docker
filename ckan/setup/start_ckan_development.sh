@@ -47,6 +47,33 @@ then
     /bin/bash "/docker-entrypoint.d/00_install_local_extensions.sh"
 fi
 
+# Same generator step as start_ckan.sh; it must run before prerun.py.
+echo "[metadata-profiles] Generating the dataset schema"
+if ! METADATA_PROFILE_CONFIG=$(PYTHONUSERBASE="${APP_DIR}/.local" python3 -m ckanext.gdi_userportal.profile_packs.generator --output-dir "${APP_DIR}/generated")
+then
+    echo "[metadata-profiles] failed...not starting CKAN."
+    exit 1
+fi
+if [[ -z "${METADATA_PROFILE_CONFIG//[[:space:]]/}" ]]
+then
+    echo "[metadata-profiles] the generator wrote no CKAN options...not starting CKAN."
+    exit 1
+fi
+mapfile -t METADATA_PROFILE_OPTIONS <<< "$METADATA_PROFILE_CONFIG"
+if ! ckan config-tool $CKAN_INI -s app:main "${METADATA_PROFILE_OPTIONS[@]}"
+then
+    echo "[metadata-profiles] could not write the CKAN options...not starting CKAN."
+    exit 1
+fi
+
+# Same Solr sync as start_ckan.sh; a failure is logged loudly and never stops CKAN.
+echo "[solr-schema] Syncing the Solr schema"
+if ! PYTHONUSERBASE="${APP_DIR}/.local" python3 -m ckanext.gdi_userportal.profile_packs.solr_schema sync \
+    --dataset-schema "${APP_DIR}/generated/dataset.yaml"
+then
+    echo "[solr-schema] WARNING: the Solr schema was not synced, see above. CKAN starts, but fields of the enabled profiles can be missing from the core. After a start that syncs it, run 'ckan search-index rebuild'."
+fi
+
 # Run the prerun script to init CKAN and create the default admin user.
 # It runs as root, so point it at the ckan user's site-packages, where the image installs the extensions.
 PYTHONUSERBASE="${APP_DIR}/.local" python3 prerun.py

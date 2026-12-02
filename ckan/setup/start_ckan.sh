@@ -30,6 +30,37 @@ then
     ckan config-tool $CKAN_INI "ckanext.fairdatapoint.bioportal_api_key=${CKANEXT_FAIRDATAPOINT_BIOPORTAL_API_KEY}"
 fi
 
+# Generate the dataset schema for the enabled metadata profiles (GDI_METADATA_PROFILES,
+# GDI_METADATA_MAIN_PROFILE) and point CKAN at it. This must run before prerun.py: prerun loads
+# CKAN, and with it the schema that scheming is configured with.
+echo "[metadata-profiles] Generating the dataset schema"
+if ! METADATA_PROFILE_CONFIG=$(PYTHONUSERBASE="${APP_DIR}/.local" python3 -m ckanext.gdi_userportal.profile_packs.generator --output-dir "${APP_DIR}/generated")
+then
+    echo "[metadata-profiles] failed...not starting CKAN."
+    exit 1
+fi
+if [[ -z "${METADATA_PROFILE_CONFIG//[[:space:]]/}" ]]
+then
+    echo "[metadata-profiles] the generator wrote no CKAN options...not starting CKAN."
+    exit 1
+fi
+mapfile -t METADATA_PROFILE_OPTIONS <<< "$METADATA_PROFILE_CONFIG"
+if ! ckan config-tool $CKAN_INI -s app:main "${METADATA_PROFILE_OPTIONS[@]}"
+then
+    echo "[metadata-profiles] could not write the CKAN options...not starting CKAN."
+    exit 1
+fi
+
+# Sync the Solr core with the enabled profiles (see profile_packs/README.md, "Solr schema"): the core
+# is created once from the Solr image, so a new profile field would otherwise not reach it. A failure
+# is logged loudly and never stops CKAN; search keeps working with the schema the core has.
+echo "[solr-schema] Syncing the Solr schema"
+if ! PYTHONUSERBASE="${APP_DIR}/.local" python3 -m ckanext.gdi_userportal.profile_packs.solr_schema sync \
+    --dataset-schema "${APP_DIR}/generated/dataset.yaml"
+then
+    echo "[solr-schema] WARNING: the Solr schema was not synced, see above. CKAN starts, but fields of the enabled profiles can be missing from the core. After a start that syncs it, run 'ckan search-index rebuild'."
+fi
+
 # Run the prerun script to init CKAN and create the default admin user.
 # It runs as root, so point it at the ckan user's site-packages, where the image installs the extensions.
 PYTHONUSERBASE="${APP_DIR}/.local" python3 prerun.py
