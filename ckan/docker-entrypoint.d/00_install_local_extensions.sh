@@ -31,6 +31,13 @@ install_local_extensions() {
         return 1
     fi
 
+    # The hashed install of the pins comes first, as in the Dockerfiles: pip does not check the files of
+    # a package that is already installed, so a hashed install after the extensions would check
+    # nothing. The site_packages volume keeps the packages of its first run, so the pins of the image
+    # never reach a volume that is older than them: only this install brings them there.
+    echo "[local-extensions] Installing the security pins"
+    pip install --only-binary :all: --require-hashes --no-deps -r "$pins" || failed=1
+
     for ext in "${ext_dir}"/ckanext-*; do
         [ -d "$ext" ] || continue
         echo "[local-extensions] Installing $ext"
@@ -40,13 +47,16 @@ install_local_extensions() {
         fi
         pip install -c "$constraints" -e "$ext" || failed=1
     done
-    rm -f "$constraints"
 
-    # The hashed install of the pins, after every extension requirement, as in the Dockerfiles. The
-    # site_packages volume keeps the packages of its first run, so the pins of the image never reach
-    # a volume that is older than them: only this install brings them there.
-    echo "[local-extensions] Installing the security pins"
-    pip install --only-binary :all: --require-hashes -r "$pins" || failed=1
+    # No extension install may have moved a pin: every constraint is still the installed version.
+    frozen="$(pip freeze --all | tr 'A-Z' 'a-z')"
+    for pin in $(tr 'A-Z' 'a-z' < "$constraints"); do
+        if ! printf '%s\n' "$frozen" | grep -qxF "$pin"; then
+            echo "[local-extensions] ERROR: the pin $pin is not the installed version"
+            failed=1
+        fi
+    done
+    rm -f "$constraints"
 
     # The extensions are installed editable, so a change in src/ is live without another install.
     # Say where each one is imported from: a copy left in site-packages by an older install would shadow it.
