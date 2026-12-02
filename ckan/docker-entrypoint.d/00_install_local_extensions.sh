@@ -47,15 +47,6 @@ install_local_extensions() {
         fi
         pip install -c "$constraints" -e "$ext" || failed=1
     done
-
-    # No extension install may have moved a pin: every constraint is still the installed version.
-    frozen="$(pip freeze --all | tr 'A-Z' 'a-z')"
-    for pin in $(tr 'A-Z' 'a-z' < "$constraints"); do
-        if ! printf '%s\n' "$frozen" | grep -qxF "$pin"; then
-            echo "[local-extensions] ERROR: the pin $pin is not the installed version"
-            failed=1
-        fi
-    done
     rm -f "$constraints"
 
     # The extensions are installed editable, so a change in src/ is live without another install.

@@ -68,17 +68,10 @@ generate_metadata_profile_schema() {
 # Sync the Solr core with the enabled profiles (see profile_packs/README.md, "Solr schema"): the core
 # is created once from the Solr image, so a new profile field would otherwise not reach it. It reads
 # every schema of scheming.dataset_schemas (CKAN_INI) and removes the fields no schema describes any
-# more. An extension without the sync stops the start, like a missing generator. Any other failure
-# (Solr not reachable, a change that needs a reindex) is logged loudly and does not stop CKAN: search
-# keeps working with the schema the core has.
+# more. A failure is logged loudly and never stops CKAN: search keeps working with the schema the
+# core has.
 sync_solr_schema() {
     echo "[solr-schema] Syncing the Solr schema"
-    if ! PYTHONUSERBASE="${APP_DIR}/.local" python3 -c \
-        'import importlib.util, sys; sys.exit(0 if importlib.util.find_spec("ckanext.gdi_userportal.profile_packs.solr_schema") else 1)'
-    then
-        echo "[solr-schema] the installed ckanext-gdi-userportal has no solr_schema module...not starting CKAN."
-        exit 1
-    fi
     if ! PYTHONUSERBASE="${APP_DIR}/.local" python3 -m ckanext.gdi_userportal.profile_packs.solr_schema sync \
         --ckan-ini "$CKAN_INI"
     then

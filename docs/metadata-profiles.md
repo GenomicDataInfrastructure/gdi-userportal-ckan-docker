@@ -303,10 +303,9 @@ and applies changes of `solr/schema.xml` through the Solr Schema API.
 It reads every dataset schema CKAN is configured with (`scheming.dataset_schemas`: the generated dataset
 schema and the series schema), and removes the explicit fields that none of them and `solr/schema.xml` describe any
 more (for example those of a field that a profile no longer has). `--keep-leftovers` leaves them in place.
-A ckanext-gdi-userportal without the `solr_schema` module stops the start, like a missing generator. Any
-other failure, such as Solr not answering, does not stop CKAN: the start logs a `[solr-schema] WARNING`
-and search keeps the schema the core has, so check the `[solr-schema]` lines of the container log after
-a start. After it reports changes, run `sh bin/ckan search-index rebuild` so that datasets indexed
+A failure does not stop CKAN: the start logs a `[solr-schema] WARNING` and search keeps the schema the core
+has, so check the `[solr-schema]` lines of the container log after a start. After it reports changes, run
+`sh bin/ckan search-index rebuild` so that datasets indexed
 earlier get the new fields. Preview with `--dry-run`; details in
 `src/ckanext-gdi-userportal/ckanext/gdi_userportal/profile_packs/README.md`.
 
