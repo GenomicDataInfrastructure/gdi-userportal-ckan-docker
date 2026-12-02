@@ -57,15 +57,8 @@ then
     exit 1
 fi
 
-# Same Solr sync as start_ckan.sh: a missing solr_schema module stops the start, any other failure
-# is logged loudly and does not.
+# Same Solr sync as start_ckan.sh; a failure is logged loudly and never stops CKAN.
 echo "[solr-schema] Syncing the Solr schema"
-if ! PYTHONUSERBASE="${APP_DIR}/.local" python3 -c \
-    'import importlib.util, sys; sys.exit(0 if importlib.util.find_spec("ckanext.gdi_userportal.profile_packs.solr_schema") else 1)'
-then
-    echo "[solr-schema] the installed ckanext-gdi-userportal has no solr_schema module...not starting CKAN."
-    exit 1
-fi
 if ! PYTHONUSERBASE="${APP_DIR}/.local" python3 -m ckanext.gdi_userportal.profile_packs.solr_schema sync \
     --dataset-schema "${APP_DIR}/generated/dataset.yaml"
 then
