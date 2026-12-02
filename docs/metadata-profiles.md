@@ -79,11 +79,12 @@ key of a distribution.
 ### Development stack
 
 The dev compose mounts a named volume at `/srv/app`, so `ckan.ini` inside the container is the
-volume's copy, not the one the image was built with. The start script is the exception: the compose
-file bind-mounts `ckan/setup/start_ckan_development.sh` over the volume's copy, so a recreate always
-runs the script of the checkout, including the generator and the Solr sync. A volume that predates
-that mount keeps its old start script until the container is recreated once with it. Do not use
-`down -v`: it also deletes the dev database.
+volume's copy, not the one the image was built with. The scripts the start runs are the exception:
+the compose file bind-mounts `ckan/setup/start_ckan_development.sh`, `ckan/setup/start_ckan_common.sh`,
+`ckan/setup/prerun.py` and `ckan/requirements-pins.txt` over the volume's copies, so a recreate always
+runs the files of the checkout, including the generator and the Solr sync. A volume that predates a
+mount keeps its old copy until the container is recreated once with it. Do not use `down -v`: it also
+deletes the dev database.
 
 ## Select a profile per harvest source
 
