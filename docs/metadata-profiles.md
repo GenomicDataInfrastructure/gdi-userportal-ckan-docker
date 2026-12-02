@@ -16,7 +16,8 @@ running the stack? Start at [Updating an existing deployment](#updating-an-exist
   enabled packs into one dataset schema before `prerun.py` loads CKAN. A wrong configuration stops
   the container before CKAN starts.
 - Packs are ordered by precedence. A field that two packs define differently must be listed in the
-  `redefines` of the later pack, and the earlier pack wins. An undeclared difference stops the start.
+  `redefines` of one of the packs that define it, and the pack listed first wins. An undeclared
+  difference stops the start.
 - The harvest source key `metadata_profile` selects a pack. The older `profile` key stays a raw RDF
   profile chain. A source with both keys is rejected.
 - Conformance is computed from each enabled profile's mandatory properties when someone asks for it.
@@ -63,6 +64,7 @@ ckanext.dcat.metadata_profiles.main = gdi_current
 ckanext.dcat.metadata_profiles.<pack>.rdf_profiles = <RDF profile chain of the pack>
 ckanext.dcat.rdf.profiles = <chain of the main profile>      # the existing key, so every current path keeps working
 scheming.dataset_schemas = file:///srv/app/generated/dataset.yaml <series schema of the first listed pack that has one>
+scheming.presets = <the presets the generated schema uses: scheming, dcat, fluent, gdi_userportal, dataset_series>
 ```
 
 The container does not start when the configuration is wrong: an unknown pack (the message lists
@@ -91,12 +93,12 @@ key of a distribution.
 ### Development stack
 
 The dev compose mounts a named volume at `/srv/app`, so `ckan.ini` inside the container is the
-volume's copy, not the one the image was built with. The start script is the exception: the compose
-file bind-mounts `ckan/setup/start_ckan_development.sh` and its shared steps
-(`start_ckan_common.sh`) over the volume's copies, so a recreate always runs the scripts of the
-checkout, including the generator and the Solr sync. It mounts `requirements-pins.txt` the same way.
-A volume that predates a mount keeps its old file until the container is recreated once with it. Do not use
-`down -v`: it also deletes the dev database.
+volume's copy, not the one the image was built with. The scripts the start runs are the exception:
+the compose file bind-mounts `ckan/setup/start_ckan_development.sh`, `ckan/setup/start_ckan_common.sh`,
+`ckan/setup/prerun.py` and `ckan/requirements-pins.txt` over the volume's copies, so a recreate always
+runs the files of the checkout, including the generator and the Solr sync. A volume that predates a
+mount keeps its old copy until the container is recreated once with it. Do not use `down -v`: it also
+deletes the dev database.
 
 ## Select a profile per harvest source
 
@@ -326,7 +328,7 @@ core, so do the steps in this order:
 
 1. **Check out the submodules** at the pinned revisions with `git submodule update --init`. To move an
    extension to a newer revision, check that revision out inside `src/<extension>` and commit the
-   new pointer in this repository. Then run `bin/compose restart`: the start script reinstalls the
+   new pointer in this repository. Then run `bin/restart`: the start script reinstalls the
    extensions in `src/` with the pins applied (README, section 5).
 2. **Set the profiles** in `.env` (see *Select profiles*). Unset keeps the existing model
    (`gdi_current`).

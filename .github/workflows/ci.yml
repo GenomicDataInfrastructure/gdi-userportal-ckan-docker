@@ -38,9 +38,17 @@ jobs:
             docker run --rm -i hadolint/hadolint:v2.15.1 hadolint --failure-threshold error - < "$dockerfile"
           done
 
-      # .env.example holds every variable with a safe value, so the file can be checked without secrets
+      # prerun.py runs in every container start and no linter covers it
+      - name: Compile prerun.py
+        run: python3 -m py_compile ckan/setup/prerun.py
+
+      # .env.example holds every variable with a safe value, so the file can be checked without secrets.
+      # A variable the compose file uses but .env.example lacks only prints a warning, so fail on it.
       - name: Validate the compose file
-        run: docker compose --env-file .env.example -f docker-compose.yml config --quiet
+        run: |
+          docker compose --env-file .env.example -f docker-compose.yml config --quiet 2> compose.err || { cat compose.err; exit 1; }
+          cat compose.err
+          ! grep -q 'is not set' compose.err
 
   image:
     name: Build ${{ matrix.dockerfile }}

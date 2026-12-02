@@ -8,30 +8,40 @@
 # script (start_ckan_development.sh) share. Each script sources this file and calls the steps in its
 # own order, then starts the web server its own way. A step that must stop the start exits the script.
 
+# Write options to the ini (arguments as for `ckan config-tool`, without the file). A write that
+# fails would leave CKAN on a stale or empty setting, so it stops the start.
+config_set() {
+    if ! ckan config-tool "$CKAN_INI" "$@"
+    then
+        echo "[start] could not write the CKAN ini...not starting CKAN."
+        exit 1
+    fi
+}
+
 # Generate the secret keys while the ini still has the empty SECRET_KEY placeholder.
 set_secret_keys() {
     if grep -qE "SECRET_KEY ?= ?$" "$CKAN_INI"
     then
         local jwt_secret
         echo "Setting SECRET_KEY in ini file"
-        ckan config-tool "$CKAN_INI" "SECRET_KEY=$(python3 -c 'import secrets; print(secrets.token_urlsafe())')"
-        ckan config-tool "$CKAN_INI" "WTF_CSRF_SECRET_KEY=$(python3 -c 'import secrets; print(secrets.token_urlsafe())')"
+        config_set "SECRET_KEY=$(python3 -c 'import secrets; print(secrets.token_urlsafe())')"
+        config_set "WTF_CSRF_SECRET_KEY=$(python3 -c 'import secrets; print(secrets.token_urlsafe())')"
         jwt_secret=$(python3 -c 'import secrets; print("string:" + secrets.token_urlsafe())')
-        ckan config-tool "$CKAN_INI" "api_token.jwt.encode.secret=${jwt_secret}"
-        ckan config-tool "$CKAN_INI" "api_token.jwt.decode.secret=${jwt_secret}"
+        config_set "api_token.jwt.encode.secret=${jwt_secret}"
+        config_set "api_token.jwt.decode.secret=${jwt_secret}"
     fi
 }
 
 # Keys of the extensions that come from the environment. Written on every start, so the ini follows
 # the environment after a restart.
 set_extension_keys() {
-    ckan config-tool "$CKAN_INI" "ckan.harvest.s3_rdf.aws_access_key=${CKAN_HARVEST_S3_RDF_AWS_ACCESS_KEY}"
-    ckan config-tool "$CKAN_INI" "ckan.harvest.s3_rdf.aws_secret_key=${CKAN_HARVEST_S3_RDF_AWS_SECRET_KEY}"
+    config_set "ckan.harvest.s3_rdf.aws_access_key=${CKAN_HARVEST_S3_RDF_AWS_ACCESS_KEY}"
+    config_set "ckan.harvest.s3_rdf.aws_secret_key=${CKAN_HARVEST_S3_RDF_AWS_SECRET_KEY}"
 
     if [[ -n "${CKANEXT_FAIRDATAPOINT_BIOPORTAL_API_KEY:-}" ]]
     then
         echo "Adding bioportal_api_key to ini file."
-        ckan config-tool "$CKAN_INI" "ckanext.fairdatapoint.bioportal_api_key=${CKANEXT_FAIRDATAPOINT_BIOPORTAL_API_KEY}"
+        config_set "ckanext.fairdatapoint.bioportal_api_key=${CKANEXT_FAIRDATAPOINT_BIOPORTAL_API_KEY}"
     fi
 }
 
@@ -46,19 +56,27 @@ generate_metadata_profile_schema() {
         echo "[metadata-profiles] failed...not starting CKAN."
         exit 1
     fi
+    if [[ -z "${config//[[:space:]]/}" ]]
+    then
+        echo "[metadata-profiles] the generator wrote no CKAN options...not starting CKAN."
+        exit 1
+    fi
     mapfile -t options <<< "$config"
-    ckan config-tool "$CKAN_INI" -s app:main "${options[@]}"
+    config_set -s app:main "${options[@]}"
 }
 
 # Sync the Solr core with the enabled profiles (see profile_packs/README.md, "Solr schema"): the core
-# is created once from the Solr image, so a new profile field would otherwise not reach it. A failure
-# is logged and never stops CKAN; search keeps working with the schema the core has. It reads every
-# schema of scheming.dataset_schemas (CKAN_INI) and removes the fields no schema describes any more.
+# is created once from the Solr image, so a new profile field would otherwise not reach it. It reads
+# every schema of scheming.dataset_schemas (CKAN_INI) and removes the fields no schema describes any
+# more. A failure is logged loudly and never stops CKAN: search keeps working with the schema the
+# core has.
 sync_solr_schema() {
     echo "[solr-schema] Syncing the Solr schema"
-    PYTHONUSERBASE="${APP_DIR}/.local" python3 -m ckanext.gdi_userportal.profile_packs.solr_schema sync \
-        --ckan-ini "$CKAN_INI" \
-        || echo "[solr-schema] could not sync the Solr schema, see above"
+    if ! PYTHONUSERBASE="${APP_DIR}/.local" python3 -m ckanext.gdi_userportal.profile_packs.solr_schema sync \
+        --ckan-ini "$CKAN_INI"
+    then
+        echo "[solr-schema] WARNING: the Solr schema was not synced, see above. CKAN starts, but fields of the enabled profiles can be missing from the core. After a start that syncs it, run 'ckan search-index rebuild'."
+    fi
 }
 
 # Run the prerun script to init CKAN and create the default admin user.
@@ -85,9 +103,11 @@ run_entrypoint_scripts() {
                     continue 2
                 fi
             done
+            # A script that fails does not stop the start (an `exit` in a .sh file does), but it is
+            # logged with its status: a failed script can leave a setting at its permissive default.
             case "$f" in
-                *.sh)     echo "$0: Running init file $f"; . "$f" ;;
-                *.py)     echo "$0: Running init file $f"; python3 "$f"; echo ;;
+                *.sh)     echo "$0: Running init file $f"; . "$f" || echo "[entrypoint] WARNING: $f exited with status $?" ;;
+                *.py)     echo "$0: Running init file $f"; python3 "$f" || echo "[entrypoint] WARNING: $f exited with status $?"; echo ;;
                 *)        echo "$0: Ignoring $f (not an sh or py file)" ;;
             esac
         done

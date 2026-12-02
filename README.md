@@ -55,7 +55,7 @@ bin/compose build        # build the images
 bin/install_src          # install the extensions of src/ in a one-off ckan-dev container (see section 5)
 bin/compose up           # start the containers
 bin/compose up -d --force-recreate ckan-dev   # re-read a changed .env
-bin/compose restart      # restart the ckan-dev container only (a plain restart does not re-read .env)
+bin/restart              # restart the ckan-dev container only (a plain restart does not re-read .env)
 ```
 
 ### 3.2. Remove images and volumes
@@ -114,7 +114,7 @@ The `src/` directory is mounted into the `ckan-dev` container at `/srv/app/src_e
 container start, `ckan/docker-entrypoint.d/00_install_local_extensions.sh` installs each
 `src/ckanext-*` directory in editable mode, so an edit in `src/` is live without a rebuild. Its
 requirements are installed with the security pins as constraints. After adding an extension or changing
-its requirements, run `bin/compose restart`: the start runs the install again.
+its requirements, run `bin/restart`: the start runs the install again.
 
 `bin/install_src` runs the same install script in a one-off container, as root and without starting
 CKAN. Use it to install after a change without restarting the container.

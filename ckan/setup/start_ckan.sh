@@ -6,7 +6,7 @@
 
 # The production start. The steps it shares with the development start are in start_ckan_common.sh.
 # shellcheck source=ckan/setup/start_ckan_common.sh
-. "${APP_DIR}/start_ckan_common.sh"
+. "${APP_DIR}/start_ckan_common.sh" || exit 1
 
 set_secret_keys
 set_extension_keys
