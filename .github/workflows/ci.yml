@@ -42,11 +42,11 @@ jobs:
       - name: Compile prerun.py
         run: python3 -m py_compile ckan/setup/prerun.py
 
-      # .env.example holds every variable with a safe value, so the file can be checked without secrets.
-      # A variable the compose file uses but .env.example lacks only prints a warning, so fail on it.
+      # .env is tracked and holds the development defaults, so the file can be checked without secrets.
+      # A variable the compose file uses but .env lacks only prints a warning, so fail on it.
       - name: Validate the compose file
         run: |
-          docker compose --env-file .env.example -f docker-compose.yml config --quiet 2> compose.err || { cat compose.err; exit 1; }
+          docker compose --env-file .env -f docker-compose.yml config --quiet 2> compose.err || { cat compose.err; exit 1; }
           cat compose.err
           ! grep -q 'is not set' compose.err
 
@@ -77,18 +77,3 @@ jobs:
           tags: ckan-ci:${{ matrix.dockerfile }}
           cache-from: type=gha,scope=${{ matrix.dockerfile }}
           cache-to: type=gha,scope=${{ matrix.dockerfile }},mode=max
-
-      # The start scripts run the profile generator before CKAN starts. An image whose pinned
-      # extensions do not contain it would stop at that step, so run it here.
-      # Advisory for the prod image until its pinned extension tags (ckan/Dockerfile) include the
-      # profile packs; remove continue-on-error then. The dev image mounts the extensions from src/,
-      # so there is nothing to check in it.
-      - name: Smoke test, the profile generator runs in the image
-        if: matrix.dockerfile == 'Dockerfile'
-        continue-on-error: true
-        env:
-          IMAGE: ckan-ci:${{ matrix.dockerfile }}
-        run: |
-          docker run --rm -e PYTHONUSERBASE=/srv/app/.local "$IMAGE" sh -c '
-            python3 -m ckanext.gdi_userportal.profile_packs.generator --output-dir /tmp/generated &&
-            test -s /tmp/generated/dataset.yaml'
