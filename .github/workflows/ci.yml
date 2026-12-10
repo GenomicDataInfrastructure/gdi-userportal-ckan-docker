@@ -38,6 +38,13 @@ jobs:
             docker run --rm -i hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d hadolint --failure-threshold error - < "$dockerfile"
           done
 
+      # pip turns on hash checking for every package when a constraints file has hashes, so the constraints
+      # are the pins without their hashes. The file is committed (the Dockerfiles and the dev install
+      # script read it): this keeps it equal to what the pins say.
+      - name: Check requirements-constraints.txt against the pins
+        run: |
+          sed -E '/^[[:space:]]*(#|--hash)/d; s/[[:space:]\\]+$//' ckan/requirements-pins.txt | diff - ckan/requirements-constraints.txt
+
       # prerun.py runs in every container start and no linter covers it
       - name: Compile prerun.py
         run: python3 -m py_compile ckan/setup/prerun.py
