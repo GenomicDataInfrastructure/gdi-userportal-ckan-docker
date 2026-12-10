@@ -25,7 +25,7 @@ Set these in `.env` (or the environment of the CKAN container) and recreate the 
 |---|---|---|
 | `GDI_METADATA_PROFILES` | Pack names separated by commas and/or whitespace. **The order is the precedence order**: the first pack wins where two packs define a field differently. | unset or empty: `gdi_current` |
 | `GDI_METADATA_MAIN_PROFILE` | The deployment's main profile: used by a harvest source that names none, and as the default RDF chain. Must be one of the enabled packs. | the first enabled pack |
-| `GDI_METADATA_FORM_LANGUAGES` | The languages the edit form offers for the multilingual fields (titles, descriptions, keywords, agent names, ...), in this order, separated by commas and/or whitespace, for datasets, distributions and dataset series. The main language of the plain title and description, and the fallback of a text, is a separate CKAN setting, `CKAN__LOCALE_DEFAULT`; keep it equal to the first form language (the generator warns when it is not). | unset or empty: `en nl` |
+| `GDI_METADATA_FORM_LANGUAGES` | The languages the edit form offers for the multilingual fields (titles, descriptions, keywords, agent names, ...), in this order, separated by commas and/or whitespace, for datasets, distributions and dataset series. The main language of the plain title and description, and the fallback of a text, is a separate CKAN setting, `CKAN__LOCALE_DEFAULT`; keep it equal to the first form language (the generator warns when it is not). | unset or empty: the languages in `CKAN__LOCALES_OFFERED` (the languages the catalogue offers) when that is set, else `en nl` |
 
 ```
 GDI_METADATA_PROFILES=gdi_current                    # the existing model (the default)
@@ -86,11 +86,12 @@ key of a distribution.
 ### Development stack
 
 The dev compose mounts a named volume at `/srv/app`, so `ckan.ini` inside the container is the
-volume's copy, not the one the image was built with. The start script is the exception: the compose
-file bind-mounts `ckan/setup/start_ckan_development.sh` over the volume's copy, so a recreate always
-runs the script of the checkout, including the generator and the Solr sync. A volume that predates
-that mount keeps its old start script until the container is recreated once with it. Do not use
-`down -v`: it also deletes the dev database.
+volume's copy, not the one the image was built with. The scripts the start runs are the exception:
+the compose file bind-mounts `ckan/setup/start_ckan_development.sh`, `ckan/setup/start_ckan_common.sh`,
+`ckan/setup/prerun.py` and `ckan/requirements-pins.txt` over the volume's copies, so a recreate always
+runs the files of the checkout, including the generator and the Solr sync. A volume that predates a
+mount keeps its old copy until the container is recreated once with it. Do not use `down -v`: it also
+deletes the dev database.
 
 ## Select a profile per harvest source
 
@@ -275,12 +276,24 @@ Details and the merge rules are in `src/ckanext-gdi-userportal/ckanext/gdi_userp
    - Only whole dataset extras go. A subfield a retired pack added to a shared field (the opening
      hours of a contact point, say) stays inside that field's value.
 4. Edit the harvest sources that named the retired profile.
+5. **Optionally remove the Solr fields** the retired profile added. The start never does this; it is a separate
+   command, and a dry run unless you leave `--dry-run` out:
+
+   ```
+   sh bin/compose exec ckan-dev sh -c 'PYTHONUSERBASE=/srv/app/.local python3 -m ckanext.gdi_userportal.profile_packs.solr_schema sync --ckan-ini "$CKAN_INI" --remove-leftovers --dry-run'
+   ```
+
+   It deletes the explicit fields that no dataset schema of the stack and no `solr/schema.xml` describes. If the
+   profile is enabled again afterwards its fields are added again and every dataset needs a reindex
+   (`sh bin/ckan search-index rebuild`), so do this only for a profile that is gone for good. A deployment that
+   shares its core with another one must not run it: the other one's fields are not in this stack's schemas.
 
 ## Rollback
 
 - **Back to the previous profiles**: restore `GDI_METADATA_PROFILES` and recreate the container.
   Nothing else is needed: the generator changes no database state, there is no migration and no
-  Solr schema removal. Values saved while a profile was enabled stay in the database until pruned.
+  Solr schema removal (the start only adds Solr fields; `--remove-leftovers`, see *Remove a profile*, is the only
+  thing that deletes them). Values saved while a profile was enabled stay in the database until pruned.
 - **FDP sources saved with a profile the rollback retired** fail their jobs until edited; the prune
   dry run lists them.
 - Datasets of a source whose profile is no longer enabled are hidden, not removed (see
@@ -293,7 +306,7 @@ with `metadata_profile` (see *Select a profile per harvest source*). When that p
 left out of the search (so of every count, facet and organization or group listing built on it), and the
 dataset page and `package_show` answer "not found" to everyone but a sysadmin, who can still open and edit
 them by their URL. The data stays in the database untouched and comes back as soon as the profile is enabled
-again, with no reindex. A source without `metadata_profile` uses the main profile and is never hidden, and a
+again, with no reindex (unless its Solr fields were removed by hand with `--remove-leftovers`). A source without `metadata_profile` uses the main profile and is never hidden, and a
 dataset that no harvest source created is never hidden either: nothing says which profile it follows.
 
 - A series or dataset created by hand, or by an API client, has no source and stays visible, whatever it holds.
@@ -305,8 +318,9 @@ dataset that no harvest source created is never hidden either: nothing says whic
 The Solr core is created once from the image and lives in a volume, so rebuilding the image does not
 update an existing core. At every start the start scripts run `solr_schema sync`: it adds the dataset
 fields of the enabled profiles to the core as explicit fields (multi valued when the field is a list)
-and applies changes of `solr/schema.xml` through the Solr Schema API. It **never deletes a field**
-unless it is run by hand with `--remove-leftovers`. A change that would need a reindex (a field that
+and applies changes of `solr/schema.xml` through the Solr Schema API. It reads every dataset schema CKAN is
+configured with (`scheming.dataset_schemas`: the generated dataset schema and the series schema). It **never deletes
+a field** unless it is run by hand with `--remove-leftovers` (see *Remove a profile*). A change that would need a reindex (a field that
 changes type, `multiValued`, `indexed` or `docValues`, while documents hold a value of it) is not
 applied by the start; it is refused and the sync exits with a class that the start script acts on:
 
@@ -401,7 +415,8 @@ The deployments live in `gdi-userportal-deployment`; its compose file has the sa
 apply with its commands in place of `sh bin/compose` and `sh bin/ckan`. The image is built from this repository's
 Dockerfile with the three extension tags it pins, and the profiles, the main profile and `CKAN__PLUGINS` are
 set in the deployment's `.env.ckan`, not here. Take the database backup before A and B, do each in a window
-that allows an empty search, and run the Solr sequence once, not once per replica.
+that allows an empty search, and run the Solr sequence once, not once per replica. What replicas do at start, and
+what keeps them apart, is in [Running more than one replica](replicas.md).
 
 ### Tests
 
