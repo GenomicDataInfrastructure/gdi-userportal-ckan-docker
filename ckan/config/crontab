@@ -1,7 +1,9 @@
 # SPDX-FileCopyrightText: Stichting Health-RI
 #
 # SPDX-License-Identifier: AGPL-3.0-only
-# run job every hour
-*/15 * * * * /usr/local/bin/ckan -c /srv/app/ckan.ini harvester run
+# The output goes to the container log (PID 1's stdout): there is no mail transport, so cron would
+# otherwise drop it and a failing job would stay invisible.
+# start a harvest gather every 15 minutes
+*/15 * * * * /usr/local/bin/ckan -c /srv/app/ckan.ini harvester run >> /proc/1/fd/1 2>&1
 # run harvest log cleanup weekly, every Sunday at 5 AM
-0 5 * * 0 /usr/local/bin/ckan -c /srv/app/ckan.ini harvester clean-harvest-log
+0 5 * * 0 /usr/local/bin/ckan -c /srv/app/ckan.ini harvester clean-harvest-log >> /proc/1/fd/1 2>&1
