@@ -47,6 +47,44 @@ then
     /bin/bash "/docker-entrypoint.d/00_install_local_extensions.sh"
 fi
 
+# Same generator step as start_ckan.sh; it must run before prerun.py.
+echo "[metadata-profiles] Generating the dataset schema"
+if ! METADATA_PROFILE_CONFIG=$(PYTHONUSERBASE="${APP_DIR}/.local" python3 -m ckanext.gdi_userportal.profile_packs.generator --output-dir "${APP_DIR}/generated")
+then
+    echo "[metadata-profiles] failed...not starting CKAN."
+    exit 1
+fi
+if [[ -z "${METADATA_PROFILE_CONFIG//[[:space:]]/}" ]]
+then
+    echo "[metadata-profiles] the generator wrote no CKAN options...not starting CKAN."
+    exit 1
+fi
+mapfile -t METADATA_PROFILE_OPTIONS <<< "$METADATA_PROFILE_CONFIG"
+if ! ckan config-tool $CKAN_INI -s app:main "${METADATA_PROFILE_OPTIONS[@]}"
+then
+    echo "[metadata-profiles] could not write the CKAN options...not starting CKAN."
+    exit 1
+fi
+
+# Same Solr sync as start_ckan.sh: exit 3 (indexing would break) stops the start, anything else is logged.
+echo "[solr-schema] Syncing the Solr schema"
+solr_status=0
+PYTHONUSERBASE="${APP_DIR}/.local" python3 -m ckanext.gdi_userportal.profile_packs.solr_schema sync \
+    --dataset-schema "${APP_DIR}/generated/dataset.yaml" || solr_status=$?
+case "$solr_status" in
+    0) ;;
+    3)
+        echo "[solr-schema] ERROR: indexing would break with the Solr core as it is (exit 3, see above)...not starting CKAN."
+        exit 1
+        ;;
+    2)
+        echo "[solr-schema] WARNING: a schema change was refused (exit 2, see above). Indexing and search keep working with the core as it is; fields of the enabled profiles can be missing from it until the sequence printed above has been run."
+        ;;
+    *)
+        echo "[solr-schema] WARNING: the Solr core could not be read or changed (exit ${solr_status}, see above). CKAN starts with the schema the core has; fields of the enabled profiles can be missing until a start syncs it, then run 'ckan search-index rebuild'."
+        ;;
+esac
+
 # Run the prerun script to init CKAN and create the default admin user.
 # It runs as root, so point it at the ckan user's site-packages, where the image installs the extensions.
 PYTHONUSERBASE="${APP_DIR}/.local" python3 prerun.py
