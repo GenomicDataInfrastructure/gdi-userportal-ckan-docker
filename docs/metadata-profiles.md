@@ -415,7 +415,8 @@ The deployments live in `gdi-userportal-deployment`; its compose file has the sa
 apply with its commands in place of `sh bin/compose` and `sh bin/ckan`. The image is built from this repository's
 Dockerfile with the three extension tags it pins, and the profiles, the main profile and `CKAN__PLUGINS` are
 set in the deployment's `.env.ckan`, not here. Take the database backup before A and B, do each in a window
-that allows an empty search, and run the Solr sequence once, not once per replica.
+that allows an empty search, and run the Solr sequence once, not once per replica. What replicas do at start, and
+what keeps them apart, is in [Running more than one replica](replicas.md).
 
 ### Tests
 
