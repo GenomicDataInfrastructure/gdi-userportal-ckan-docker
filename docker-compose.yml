@@ -41,6 +41,7 @@ services:
       - ./ckan/setup/start_ckan_common.sh:/srv/app/start_ckan_common.sh:ro
       - ./ckan/setup/prerun.py:/srv/app/prerun.py:ro
       - ./ckan/requirements-pins.txt:/srv/app/requirements-pins.txt:ro
+      - ./ckan/requirements-constraints.txt:/srv/app/requirements-constraints.txt:ro
     restart: unless-stopped
     healthcheck:
       test: ["CMD", "wget", "-qO", "/dev/null", "http://localhost:5000/api/3/action/status_show"]

@@ -13,7 +13,8 @@
 install_local_extensions() {
     local ext_dir="/srv/app/src_extensions"
     local pins="${APP_DIR}/requirements-pins.txt"
-    local constraints ext module failed=0
+    local constraints="${APP_DIR}/requirements-constraints.txt"
+    local ext module failed=0
 
     if ! compgen -G "${ext_dir}/ckanext-*" > /dev/null; then
         echo "[local-extensions] No extensions in ${ext_dir}, nothing to install"
@@ -23,11 +24,10 @@ install_local_extensions() {
 
     # The security pins constrain every install, so an extension cannot downgrade a pinned package.
     # pip turns on hash checking for every package when a constraints file has hashes, so the
-    # constraints are the pins without their hashes (Dockerfile.dev derives the same file).
-    constraints="$(mktemp)"
-    if ! sed -E '/^[[:space:]]*(#|--hash)/d; s/[[:space:]\\]+$//' "$pins" > "$constraints" || [ ! -s "$constraints" ]; then
-        echo "[local-extensions] ERROR: cannot read the security pins from ${pins}"
-        rm -f "$constraints"
+    # constraints are the pins without their hashes: requirements-constraints.txt, which CI checks
+    # against the pins.
+    if [ ! -s "$pins" ] || [ ! -s "$constraints" ]; then
+        echo "[local-extensions] ERROR: cannot read the security pins (${pins}) or their constraints (${constraints})"
         return 1
     fi
 
@@ -47,7 +47,6 @@ install_local_extensions() {
         fi
         pip install -c "$constraints" -e "$ext" || failed=1
     done
-    rm -f "$constraints"
 
     # The extensions are installed editable, so a change in src/ is live without another install.
     # Say where each one is imported from: a copy left in site-packages by an older install would shadow it.

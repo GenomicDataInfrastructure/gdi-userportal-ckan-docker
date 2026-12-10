@@ -35,18 +35,27 @@ jobs:
         run: |
           for dockerfile in ckan/Dockerfile ckan/Dockerfile.dev postgresql/Dockerfile; do
             echo "== $dockerfile"
-            docker run --rm -i hadolint/hadolint:v2.15.1 hadolint --failure-threshold error - < "$dockerfile"
+            docker run --rm -i hadolint/hadolint:v2.15.1@sha256:32dac94127fd60b7b7e3fbfc65e1383b9b5e25c9bfd7b8536de7a539fe68a12d hadolint --failure-threshold error - < "$dockerfile"
           done
+
+      # pip turns on hash checking for every package when a constraints file has hashes, so the constraints
+      # are the pins without their hashes. The file is committed (the Dockerfiles and the dev install
+      # script read it): this keeps it equal to what the pins say.
+      - name: Check requirements-constraints.txt against the pins
+        run: |
+          sed -E '/^[[:space:]]*(#|--hash|$)/d; s/[[:space:]\\]+$//' ckan/requirements-pins.txt | diff - ckan/requirements-constraints.txt
 
       # prerun.py runs in every container start and no linter covers it
       - name: Compile prerun.py
         run: python3 -m py_compile ckan/setup/prerun.py
 
-      # .env.example holds every variable with a safe value, so the file can be checked without secrets.
+      # .env is not tracked; .env.example holds every variable with a safe value, so the file can be checked
+      # the way a developer starts: from a copy of it (bin/compose does the same).
       # A variable the compose file uses but .env.example lacks only prints a warning, so fail on it.
       - name: Validate the compose file
         run: |
-          docker compose --env-file .env.example -f docker-compose.yml config --quiet 2> compose.err || { cat compose.err; exit 1; }
+          cp .env.example .env
+          docker compose -f docker-compose.yml config --quiet 2> compose.err || { cat compose.err; exit 1; }
           cat compose.err
           ! grep -q 'is not set' compose.err
 
