@@ -29,15 +29,21 @@ The services of the development stack (`docker-compose.yml`) are:
 * `solr`: CKAN's [pre-configured Solr image](https://github.com/ckan/ckan-solr), with the schema of `ckanext-gdi-userportal`. Index data is stored in a named volume.
 * `redis`: standard Redis image, used by the harvester.
 
-CKAN and all the components are configured using environment variables. `.env` holds the development
-defaults and is part of the repository, because compose reads it for every service. `.env.example`
-lists every variable with its default, including the optional ones that `.env` leaves out.
+CKAN and all the components are configured using environment variables. Compose reads them from `.env`
+for every service. `.env` is not part of the repository: it is yours, and git ignores it. `.env.example`
+lists every variable with its default and is the file to copy.
 
 ## 2. Before running locally
 
 * Install docker with support to docker compose v2.
   * Ensure you have enough computer resources, if you are using `colima`: `colima start --arch aarch64 --vm-type=vz --mount-type=virtiofs --vz-rosetta --cpu 4 --memory 10`
-* The settings are in `.env`, which comes with the clone. Do not commit real credentials to it: a deployment sets the variables in the environment of the container instead.
+* Create your `.env` from the defaults: `cp .env.example .env` (`bin/compose` does it for you when `.env` is missing).
+  It starts on the `gdi_current` metadata profile; see [docs/metadata-profiles.md](docs/metadata-profiles.md) to try R8.
+  Git ignores `.env`, so a credential you put in it is not committed by accident. A deployment sets the variables
+  in the environment of the container instead.
+  * If your clone still has a tracked `.env`, copy it before you pull (`cp .env .env.mine`): the pull that stops
+    tracking it deletes an unmodified copy, and refuses to run while you have local changes in it. Put it back
+    afterwards (`mv .env.mine .env`).
 * Ensure git submodules are pulled correctly after clone gdi-userportal-ckan-docker: `git submodule update --init`
 * `ckan-dev` is built for `linux/amd64` in `docker-compose.yml`, so it also runs on Apple Silicon.
 
@@ -106,7 +112,7 @@ database is back.
 CKAN listens on the host port `CKAN_PORT_HOST` (default 5500): http://localhost:5500.
 
 A sysadmin account is created at the first start from `CKAN_SYSADMIN_NAME`, `CKAN_SYSADMIN_PASSWORD`
-and `CKAN_SYSADMIN_EMAIL` in `.env`.
+and `CKAN_SYSADMIN_EMAIL` in `.env` (`ckan_admin` and `changeme` when you copied `.env.example`).
 
 ## 5. Developing an extension in `src/`
 

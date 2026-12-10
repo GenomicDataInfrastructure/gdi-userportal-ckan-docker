@@ -26,7 +26,10 @@ organisation on GitHub.
 
 ## Setting up
 
-1. `.env` comes with the clone and holds the development defaults. Change it for your machine if you need to, but do not commit real credentials. `.env.example` documents every variable.
+1. Create your `.env`: `cp .env.example .env` (`bin/compose` does it when `.env` is missing). Git ignores it. Change
+   it for your machine; `.env.example` documents every variable. If your clone still has a tracked `.env`, copy it
+   aside before you pull: the pull that stops tracking it deletes an unmodified copy, and refuses to run while you
+   have local changes in it.
 2. Install Docker with Compose v2.
 3. Check out the submodules: `git submodule update --init`.
 4. Build and start the stack: `bin/compose build`, then `bin/compose up`.
@@ -67,7 +70,7 @@ scope of the User Portal catalogue.
 - Branch names: `type/short-description`, for example `fix/prerun-logging`. Do not push to `main`.
 - Commit messages use a semantic prefix: `feat:`, `fix:`, `docs:`, `refactor:`, `chore:` or `test:`.
   The subject is in the imperative mood and at most 72 characters. The body explains why, when the
-  reason is not obvious. Do not add co-author or generated-by lines.
+  reason is not obvious.
 - A pull request describes what changed and why, and how you verified it, with the commands you ran
   and their results. Update the documentation in the same pull request as the code it describes.
 
