@@ -17,10 +17,55 @@ except ImportError:
 import time
 import re
 import json
+from contextlib import contextmanager
 
 ckan_ini = os.environ.get("CKAN_INI", "/srv/app/ckan.ini")
 
 RETRY = 5
+
+# The key of the Postgres advisory lock that serializes the setup of replicas that start together.
+# Any fixed number works; every replica must use the same one.
+PRERUN_LOCK_KEY = 7295001
+PRERUN_LOCK_TIMEOUT = int(os.environ.get("PRERUN_LOCK_TIMEOUT", "600"))
+
+
+@contextmanager
+def prerun_lock(conn_str=None, key=PRERUN_LOCK_KEY, timeout=PRERUN_LOCK_TIMEOUT, poll=2):
+    """
+    Hold a Postgres advisory lock while the body runs, so that replicas starting together do not run
+    `db init`, the migrations and the sysadmin creation at the same time. The others wait for it.
+
+    The lock belongs to a session of its own and is released when that connection closes, so it is
+    also released when this process dies. Waiting longer than `timeout` seconds stops the start: a
+    replica that cannot get the lock must not set up the database unlocked. Without a database URL
+    there is nothing to lock (the same case as `check_main_db_connection`).
+    """
+    conn_str = conn_str or os.environ.get("CKAN_SQLALCHEMY_URL")
+    if not conn_str:
+        print("[prerun] CKAN_SQLALCHEMY_URL not defined, not locking")
+        yield
+        return
+    conn = psycopg2.connect(conn_str)
+    conn.autocommit = True
+    try:
+        deadline = time.monotonic() + timeout
+        announced = False
+        with conn.cursor() as cur:
+            while True:
+                cur.execute("SELECT pg_try_advisory_lock(%s)", (key,))
+                if cur.fetchone()[0]:
+                    break
+                if time.monotonic() >= deadline:
+                    print("[prerun] Another replica held the setup lock for more than {}s, not starting".format(timeout))
+                    sys.exit(1)
+                if not announced:
+                    print("[prerun] Another replica is running the setup, waiting for it")
+                    announced = True
+                time.sleep(poll)
+        print("[prerun] Got the setup lock")
+        yield
+    finally:
+        conn.close()
 
 
 def update_plugins():
@@ -253,8 +298,10 @@ if __name__ == "__main__":
         update_plugins()
         update_database()
         check_main_db_connection()
-        init_db()
-        init_db_harvest()
-        run_term_translation_migrations()
-        check_solr_connection()
-        create_sysadmin()
+        # Replicas start together: one at a time changes the database.
+        with prerun_lock():
+            init_db()
+            init_db_harvest()
+            run_term_translation_migrations()
+            check_solr_connection()
+            create_sysadmin()

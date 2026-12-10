@@ -6,7 +6,7 @@
 
 # Lock down user, organization and upload rules in the CKAN core config.
 echo "[ckan.auth] Setting up config-options"
-ckan config-tool $CKAN_INI -s app:main \
+config_set -s app:main \
     "ckan.auth.create_user_via_api = False"\
     "ckan.auth.create_user_via_web = False"\
     "ckan.auth.user_create_groups = False"\

@@ -3,7 +3,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 # The output goes to the container log (PID 1's stdout): there is no mail transport, so cron would
 # otherwise drop it and a failing job would stay invisible.
+# Every replica has this crontab. cron_lock.py lets one replica per interval run a job (a Redis key with a ttl
+# shorter than the interval, see the script), so that replicas do not start the same harvest gather twice.
 # start a harvest gather every 15 minutes
-*/15 * * * * /usr/local/bin/ckan -c /srv/app/ckan.ini harvester run >> /proc/1/fd/1 2>&1
+*/15 * * * * /usr/local/bin/python3 /opt/gdi/cron_lock.py --name harvester-run --ttl 600 -- /usr/local/bin/ckan -c /srv/app/ckan.ini harvester run >> /proc/1/fd/1 2>&1
 # run harvest log cleanup weekly, every Sunday at 5 AM
-0 5 * * 0 /usr/local/bin/ckan -c /srv/app/ckan.ini harvester clean-harvest-log >> /proc/1/fd/1 2>&1
+0 5 * * 0 /usr/local/bin/python3 /opt/gdi/cron_lock.py --name clean-harvest-log --ttl 3600 -- /usr/local/bin/ckan -c /srv/app/ckan.ini harvester clean-harvest-log >> /proc/1/fd/1 2>&1

@@ -67,16 +67,28 @@ generate_metadata_profile_schema() {
 
 # Sync the Solr core with the enabled profiles (see profile_packs/README.md, "Solr schema"): the core
 # is created once from the Solr image, so a new profile field would otherwise not reach it. It reads
-# every schema of scheming.dataset_schemas (CKAN_INI) and removes the fields no schema describes any
-# more. A failure is logged loudly and never stops CKAN: search keeps working with the schema the
-# core has.
+# every schema of scheming.dataset_schemas (CKAN_INI) and only adds: it never deletes a field (that is
+# `solr_schema sync --remove-leftovers`, run by an operator). A failure that only degrades search is
+# logged and CKAN starts with the schema the core has; one that would break indexing (exit 3) stops
+# the start, because every dataset write would then fail.
 sync_solr_schema() {
+    local status=0
     echo "[solr-schema] Syncing the Solr schema"
-    if ! PYTHONUSERBASE="${APP_DIR}/.local" python3 -m ckanext.gdi_userportal.profile_packs.solr_schema sync \
-        --ckan-ini "$CKAN_INI"
-    then
-        echo "[solr-schema] WARNING: the Solr schema was not synced, see above. CKAN starts, but fields of the enabled profiles can be missing from the core. After a start that syncs it, run 'ckan search-index rebuild'."
-    fi
+    PYTHONUSERBASE="${APP_DIR}/.local" python3 -m ckanext.gdi_userportal.profile_packs.solr_schema sync \
+        --ckan-ini "$CKAN_INI" || status=$?
+    case "$status" in
+        0) ;;
+        3)
+            echo "[solr-schema] ERROR: indexing would break with the Solr core as it is (exit 3, see above)...not starting CKAN."
+            exit 1
+            ;;
+        2)
+            echo "[solr-schema] WARNING: a schema change was refused (exit 2, see above). Indexing and search keep working with the core as it is; fields of the enabled profiles can be missing from it until the sequence printed above has been run."
+            ;;
+        *)
+            echo "[solr-schema] WARNING: the Solr core could not be read or changed (exit ${status}, see above). CKAN starts with the schema the core has; fields of the enabled profiles can be missing until a start syncs it, then run 'ckan search-index rebuild'."
+            ;;
+    esac
 }
 
 # Run the prerun script to init CKAN and create the default admin user.
@@ -103,8 +115,10 @@ run_entrypoint_scripts() {
                     continue 2
                 fi
             done
-            # A script that fails does not stop the start (an `exit` in a .sh file does), but it is
-            # logged with its status: a failed script can leave a setting at its permissive default.
+            # A script that fails does not stop the start (an `exit` in a .sh file does, and so does a
+            # failed config_set), but it is logged with its status: a failed script can leave a
+            # setting at its permissive default. Write ini options with config_set so that a
+            # failed write is not one of those.
             case "$f" in
                 *.sh)     echo "$0: Running init file $f"; . "$f" || echo "[entrypoint] WARNING: $f exited with status $?" ;;
                 *.py)     echo "$0: Running init file $f"; python3 "$f" || echo "[entrypoint] WARNING: $f exited with status $?"; echo ;;

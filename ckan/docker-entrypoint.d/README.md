@@ -10,7 +10,10 @@ Use scripts in this folder to run extra initialization steps in the CKAN images.
   and before the web server and supervisor processes start. Other files are ignored.
 - Files run in the order of the shell glob, which is alphabetical by file name. Prefix a name with a
   number to control the order.
-- `.sh` files are sourced into the start script, so `exit` in one of them stops the container start.
-- The scripts run as root. The existing scripts change the CKAN ini with `ckan config-tool`.
+- `.sh` files are sourced into the start script, so `exit` in one of them stops the container start. A script that
+  fails otherwise only logs `[entrypoint] WARNING: <file> exited with status N` and the start goes on.
+- The scripts run as root. The existing scripts write CKAN ini options with `config_set -s app:main "key = value"`
+  (from `ckan/setup/start_ckan_common.sh`). A failed `config_set` stops the start, so use it for every option whose
+  default is less safe than the one you set (the `ckan.auth.*` rules, for example).
 - The development start script skips `00_install_local_extensions.sh`, because it already ran before
   `prerun.py`.

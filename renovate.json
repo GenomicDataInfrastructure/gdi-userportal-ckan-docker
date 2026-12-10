@@ -15,10 +15,19 @@
       "customType": "regex",
       "managerFilePatterns": ["/^ckan/Dockerfile(\\.dev)?$/"],
       "matchStrings": [
-        "git\\+https://github\\.com/(?<depName>[\\w.-]+/[\\w.-]+?)\\.git@(?<currentValue>[^#'\\s]+)"
+        "git\\+https://github\\.com/(?<depName>[\\w.-]+/[\\w.-]+?)\\.git@(?<currentValue>[^#'\\s]*[^0-9a-f#'\\s][^#'\\s]*)"
       ],
       "datasourceTemplate": "github-tags",
       "versioningTemplate": "loose"
+    },
+    {
+      "description": "The hadolint image of ci.yml, pinned by tag and digest: hadolint/hadolint:<tag>@sha256:<digest>",
+      "customType": "regex",
+      "managerFilePatterns": ["/^\\.github/workflows/ci\\.yml$/"],
+      "matchStrings": [
+        "(?<depName>hadolint/hadolint):(?<currentValue>v[\\w.]+)@(?<currentDigest>sha256:[a-f0-9]{64})"
+      ],
+      "datasourceTemplate": "docker"
     }
   ],
   "packageRules": [
