@@ -7,7 +7,7 @@
 FROM ckan/ckan-base:2.11.5
 
 USER root
-RUN chown -R ckan:ckan-sys ${APP_DIR} /usr/local
+RUN chown -R ckan:ckan-sys ${APP_DIR}
 USER ckan
 
 ENV PIP_DISABLE_PIP_VERSION_CHECK=1 \
@@ -92,12 +92,6 @@ COPY --chown=ckan-sys:ckan-sys docker-entrypoint.d/* /docker-entrypoint.d/
 COPY --chown=ckan-sys:ckan-sys patches ${APP_DIR}/patches
 COPY --chown=ckan-sys:ckan-sys setup/prerun.py ${APP_DIR}
 COPY setup/start_ckan_common.sh setup/start_ckan.sh ${APP_DIR}/
-
-# libsqlite3-0 is pinned for CVE-2025-6965: remove the pin once the ckan base image ships the fix
-# (https://github.com/ckan/ckan-docker/issues/231).
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends libsqlite3-0=3.40.1-2+deb12u2 \
-    && rm -rf /var/lib/apt/lists/*
 
 USER ckan
 
