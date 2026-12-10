@@ -66,6 +66,13 @@ license, the identifier and country of an agent, the name of a contact point, th
 is left out of R8. With both packs enabled the pack listed first decides: list `healthdcat_r8` first to
 get the R8 versions. The main profile is independent of the order.
 
+**Do not change the order on a deployment that holds data.** Moving `healthdcat_r8` in front of
+`gdi_current`, or the other way round, changes which pack defines every field in the list above. Stored
+datasets keep the old shape until their source is harvested again, the Discovery Service fails on a dataset in
+the other shape, and a `search-index rebuild` stops on it. The start no longer deletes Solr fields for this, but
+the core is then out of step with the schema. Treat a flip like turning R8 on: the steps of *B. Turn on R8* in
+*Updating an existing deployment*.
+
 **Plugin order.** `gdi_userportal` has to be listed before `scheming_datasets` in `ckan.plugins`
 (`CKAN__PLUGINS`). CKAN gives the plugin listed first the precedence for templates, and the
 dataset, series and distribution pages only show the properties that have a value, without CKAN's
@@ -298,45 +305,110 @@ dataset that no harvest source created is never hidden either: nothing says whic
 The Solr core is created once from the image and lives in a volume, so rebuilding the image does not
 update an existing core. At every start the start scripts run `solr_schema sync`: it adds the dataset
 fields of the enabled profiles to the core as explicit fields (multi valued when the field is a list)
-and applies changes of `solr/schema.xml` through the Solr Schema API.
-The sync never deletes a field. A failure does not stop CKAN: the start logs a `[solr-schema] WARNING`
-and search keeps the schema the core has, so check the `[solr-schema]` lines of the container log
-after a start. After it reports changes, run `sh bin/ckan search-index rebuild` so that datasets indexed
-earlier get the new fields. Preview with `--dry-run`; details in
+and applies changes of `solr/schema.xml` through the Solr Schema API. It **never deletes a field**
+unless it is run by hand with `--remove-leftovers`. A change that would need a reindex (a field that
+changes type, `multiValued`, `indexed` or `docValues`, while documents hold a value of it) is not
+applied by the start; it is refused and the sync exits with a class that the start script acts on:
+
+| Exit | Meaning | The start |
+|---|---|---|
+| 0 | the core has the wanted schema | continues |
+| 1 | the core could not be read or changed (Solr unreachable, the batch was refused after the retries) | logs `[solr-schema] WARNING` and continues; search keeps the schema the core has |
+| 2 | a change was refused, indexing still works as it is | logs `[solr-schema] WARNING` and continues; fields can be missing from the core |
+| 3 | indexing breaks until it is fixed: a field that has to hold a list is single valued, or a field type is missing | logs `[solr-schema] ERROR` and **does not start CKAN** |
+
+The sync prints what it refused and the sequence that fixes it, and ends with one `summary:` line. Check the
+`[solr-schema]` lines of the container log after every start. The sequence for refused changes is in
+*Updating an existing deployment*. Preview any run with `--dry-run`; details in
 `src/ckanext-gdi-userportal/ckanext/gdi_userportal/profile_packs/README.md`.
 
 ## Updating an existing deployment
 
 For a developer or operator updating a running stack. It touches three extensions
-(`ckanext-gdi-userportal`, `ckanext-dcat`, `ckanext-fairdatapoint`), the start scripts and the Solr
-core, so do the steps in this order:
+(`ckanext-gdi-userportal`, `ckanext-dcat`, `ckanext-fairdatapoint`), the start scripts, the Solr core,
+the Discovery Service and the frontend, so the order matters. Two moves are separate: **A** updates the
+stack and keeps `gdi_current`; **B** turns on R8. Do A first, and do not combine them.
 
-1. **Update the submodules** to the revisions you are updating to (`git submodule update --init`),
-   then `sh bin/install_src` so the running container uses them.
-2. **Set the profiles** in `.env` (see *Select profiles*). Unset keeps the existing model
-   (`gdi_current`).
-3. **Recreate the container** (`sh bin/compose up -d --force-recreate ckan-dev`). The start script
-   regenerates the schema and syncs the Solr core. In the dev stack the start script lives in the
-   `/srv/app` volume, so an image rebuild does not apply it: see *Development stack*. Check the log
-   with `sh bin/compose logs ckan-dev | grep -E "metadata-profiles|solr-schema"`.
-4. **Reindex when the Solr sync reports changes**: `sh bin/ckan search-index rebuild`. Without it,
-   datasets indexed earlier lack the new fields.
-5. **Reharvest the sources.** There is no backfill: a stored dataset keeps the shape it was
-   harvested in until its source is harvested again. That matters when a schema was regenerated
-   (a field that became a list, a new field, the series link) and is the first thing to try when a
-   field looks empty or wrong after an update. Use `sh bin/ckan harvester job <source id>`, then let
-   the supervisor's consumers finish it. Calling `harvester run` again while a gather is still
-   running starts a second gather.
-6. **Give each source its profile** (`metadata_profile`, see *Select a profile per harvest source*).
-   A source whose profile is not enabled is hidden, not deleted.
-7. **Check the Discovery Service.** R8 widens several fields to lists (see *Known limits*) and the
-   Discovery Service still reads one value of each. With R8 enabled first it fails on such datasets
-   until it is updated. `gdi_current` is unaffected.
-8. **Run the tests on the host, not in the container.** The ckanext-dcat and ckanext-fairdatapoint
-   suites reset the dev database; run the pure-Python tests with
-   `uv run --no-project --with <deps> python -I -m pytest ...` (the profile pack suite is in *Add a
-   profile*). Tests that need a database (for example `test_import_stage_success_*`) do not run on
-   the host.
+### What has to go together
+
+| Component | Needs | If it is missing |
+|---|---|---|
+| The three extensions | The same revision set as this repository's submodules: the start script calls the generator and the Solr sync of `ckanext-gdi-userportal`, and the profiles name RDF profiles of `ckanext-dcat` and `ckanext-fairdatapoint`. Update all three together. | The start stops: `profile '<name>' needs RDF profiles that are not installed: …`. This check is the guard against an old `ckanext-dcat`; there is no version check. |
+| Plugin order | `gdi_userportal` before `scheming_datasets` in `CKAN__PLUGINS` | Pages work but show the scheming defaults (see *Select profiles*) |
+| Solr core | One `solr_schema sync` per start; a refused change needs the sequence below | Exit 2 or 3 in the log, see *Solr schema* |
+| Discovery Service | The version that reads the R8 shapes (Discovery Service #502) before R8 is turned on | It fails on R8 datasets (HTTP 500) |
+| Frontend | The version that reads the new response shape before that Discovery Service is deployed. The shape changes for every deployment, `gdi_current` ones included (lists where it had one value, `rights` as objects, `dcatTypes`). | Empty or wrong fields on the dataset page |
+
+The image still pins the extension tags it was last released with: until the pin change lands, a
+production image cannot take these steps, only the dev stack (submodules) can.
+
+### The Solr sequence
+
+When the start refuses a change (exit 2 or 3) the core holds documents that were indexed with the old
+field definition. Lucene rejects updates to such a field until the index is cleared **and the core reloaded**,
+and a plain `search-index rebuild` does not do that. Search is empty from the clear until the rebuild ends, so
+plan a window. If the start stopped (exit 3) the container is not up for `bin/ckan`, so run the first three
+commands in a one-off container; the generated schema is already in `/srv/app/generated` (the start writes it before it syncs):
+
+```
+sh bin/compose run --rm --no-deps ckan-dev sh -c '
+  export PYTHONUSERBASE=/srv/app/.local
+  python3 -m ckanext.gdi_userportal.profile_packs.solr_schema sync --dataset-schema /srv/app/generated/dataset.yaml --allow-replace &&
+  ckan search-index clear &&
+  python3 -m ckanext.gdi_userportal.profile_packs.solr_schema reload'
+sh bin/compose up -d ckan-dev                # now the start syncs to exit 0
+sh bin/ckan search-index rebuild             # after A: now. After B: only once every source is harvested again
+```
+
+### A. Update the stack, profiles unchanged
+
+1. **Back up the database.** The Solr index can be rebuilt from it.
+2. **Deploy the frontend, then the Discovery Service** that read the new shape.
+3. **Update the extensions**: the submodules to the revisions you are updating to (`git submodule update
+   --init`), then `sh bin/install_src` so the running container uses them. Check `CKAN__PLUGINS` for the plugin
+   order. Leave `GDI_METADATA_PROFILES` unset: it keeps the existing model (`gdi_current`).
+4. **Recreate the container** (`sh bin/compose up -d --force-recreate ckan-dev`). The start regenerates the schema
+   and syncs the core. In the dev stack the start script lives in the `/srv/app` volume, so an image rebuild
+   does not apply it: see *Development stack*. Check the log with
+   `sh bin/compose logs ckan-dev | grep -E "metadata-profiles|solr-schema"`.
+5. **If the sync refused something**, run the Solr sequence above, with the rebuild at the end. Otherwise, when the
+   sync reports that it added or changed fields, run `sh bin/ckan search-index rebuild`: datasets indexed earlier
+   lack the new fields. Stored datasets keep the shape they have and keep working.
+
+### B. Turn on R8
+
+Only after A, and after the Discovery Service and the frontend are deployed.
+
+1. **Set the profiles** in `.env` (see *Select profiles*), `healthdcat_r8` alone or `"gdi_current healthdcat_r8"`
+   with `gdi_current` first, and recreate the container. If the start stops with `[solr-schema] ERROR` (exit 3: a
+   field that now holds a list is single valued in the core), run the Solr sequence **without the rebuild line**: a rebuild now stops
+   at the first dataset that still has the old shape (`Only lists of dicts can be placed against subschema
+   ('resources', 0, 'rights')`), and `-i` would skip them and keep stale documents in the index.
+2. **Give each source its profile** (`metadata_profile`, see *Select a profile per harvest source*) **before**
+   harvesting: a source without it re-imports with the main profile. A source whose profile is not enabled is
+   hidden, not deleted.
+3. **Harvest every source again.** There is no backfill: a stored dataset keeps the shape it was harvested in until
+   its source is harvested again, and that is the first thing to try when a field looks empty or wrong after an
+   update. Use `sh bin/ckan harvester job <source id>`, then let the supervisor's consumers finish it. Calling
+   `harvester run` again while a gather is still running starts a second gather. A dataset made by hand, or
+   through the API, is not touched: it has to be edited or recreated by its owner.
+4. **Rebuild the index**: `sh bin/ckan search-index rebuild`, and compare the `package_search` count with the
+   count before.
+
+### Production
+
+The deployments live in `gdi-userportal-deployment`; its compose file has the same services, so the steps above
+apply with its commands in place of `sh bin/compose` and `sh bin/ckan`. The image is built from this repository's
+Dockerfile with the three extension tags it pins, and the profiles, the main profile and `CKAN__PLUGINS` are
+set in the deployment's `.env.ckan`, not here. Take the database backup before A and B, do each in a window
+that allows an empty search, and run the Solr sequence once, not once per replica.
+
+### Tests
+
+**Run the tests on the host, not in the container.** The ckanext-dcat and ckanext-fairdatapoint suites reset
+the dev database; run the pure-Python tests with `uv run --no-project --with <deps> python -I -m pytest ...` (the
+profile pack suite is in *Add a profile*). Tests that need a database (for example
+`test_import_stage_success_*`) do not run on the host.
 
 ## Dataset series in a harvest
 
@@ -386,7 +458,7 @@ curl -s "http://localhost:5500/api/3/action/gdi_metadata_profile_conformance?id=
 
 Then run a Discovery Service search against it. Harvest with `sh bin/ckan harvester job <source id>`,
 not `harvester run-test`, which races the supervisor's consumers. Run tests on the host, never in the
-`ckan-dev` container (step 8 of *Updating an existing deployment*).
+`ckan-dev` container (*Tests* in *Updating an existing deployment*).
 
 ## Invalid values in a harvested dataset
 

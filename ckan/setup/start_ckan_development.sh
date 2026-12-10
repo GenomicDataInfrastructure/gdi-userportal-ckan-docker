@@ -57,13 +57,24 @@ then
     exit 1
 fi
 
-# Same Solr sync as start_ckan.sh; a failure is logged loudly and never stops CKAN.
+# Same Solr sync as start_ckan.sh: exit 3 (indexing would break) stops the start, anything else is logged.
 echo "[solr-schema] Syncing the Solr schema"
-if ! PYTHONUSERBASE="${APP_DIR}/.local" python3 -m ckanext.gdi_userportal.profile_packs.solr_schema sync \
-    --dataset-schema "${APP_DIR}/generated/dataset.yaml"
-then
-    echo "[solr-schema] WARNING: the Solr schema was not synced, see above. CKAN starts, but fields of the enabled profiles can be missing from the core. After a start that syncs it, run 'ckan search-index rebuild'."
-fi
+solr_status=0
+PYTHONUSERBASE="${APP_DIR}/.local" python3 -m ckanext.gdi_userportal.profile_packs.solr_schema sync \
+    --dataset-schema "${APP_DIR}/generated/dataset.yaml" || solr_status=$?
+case "$solr_status" in
+    0) ;;
+    3)
+        echo "[solr-schema] ERROR: indexing would break with the Solr core as it is (exit 3, see above)...not starting CKAN."
+        exit 1
+        ;;
+    2)
+        echo "[solr-schema] WARNING: a schema change was refused (exit 2, see above). Indexing and search keep working with the core as it is; fields of the enabled profiles can be missing from it until the sequence printed above has been run."
+        ;;
+    *)
+        echo "[solr-schema] WARNING: the Solr core could not be read or changed (exit ${solr_status}, see above). CKAN starts with the schema the core has; fields of the enabled profiles can be missing until a start syncs it, then run 'ckan search-index rebuild'."
+        ;;
+esac
 
 # Run the prerun script to init CKAN and create the default admin user.
 # It runs as root, so point it at the ckan user's site-packages, where the image installs the extensions.
