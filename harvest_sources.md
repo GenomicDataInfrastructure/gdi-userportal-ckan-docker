@@ -5,7 +5,8 @@ SPDX-FileContributor: PNED G.I.E.
 SPDX-License-Identifier: AGPL-3.0-only
 -->
 
-List of harvest sources: one record per source, with four lines in this order:
+Record of the sources the GDI deployments harvest; update it when a source changes. One record per source,
+with four lines in this order:
 
 1. the URL of the source;
 2. the name of the organization that publishes it;
