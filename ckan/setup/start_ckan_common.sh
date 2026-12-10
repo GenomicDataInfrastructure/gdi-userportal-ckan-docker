@@ -115,8 +115,10 @@ run_entrypoint_scripts() {
                     continue 2
                 fi
             done
-            # A script that fails does not stop the start (an `exit` in a .sh file does), but it is
-            # logged with its status: a failed script can leave a setting at its permissive default.
+            # A script that fails does not stop the start (an `exit` in a .sh file does, and so does a
+            # failed config_set), but it is logged with its status: a failed script can leave a
+            # setting at its permissive default. Write ini options with config_set so that a
+            # failed write is not one of those.
             case "$f" in
                 *.sh)     echo "$0: Running init file $f"; . "$f" || echo "[entrypoint] WARNING: $f exited with status $?" ;;
                 *.py)     echo "$0: Running init file $f"; python3 "$f" || echo "[entrypoint] WARNING: $f exited with status $?"; echo ;;

@@ -6,7 +6,7 @@
 
 # Point ckanext-harvest at the Redis message queue configured in .env.
 echo "[ckanext-harvest] Setting up config-options"
-ckan config-tool $CKAN_INI -s app:main \
+config_set -s app:main \
     "ckan.harvest.timeout = 60" \
     "ckan.harvest.mq.type = redis" \
     "ckan.harvest.mq.hostname = $CKAN__HARVEST__MQ__HOSTNAME" \

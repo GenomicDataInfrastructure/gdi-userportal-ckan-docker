@@ -8,6 +8,6 @@
 # scheming.dataset_schemas, scheming.presets and ckanext.dcat.rdf.profiles are set earlier by
 # the metadata profile generator (see start_ckan.sh), because prerun.py already needs them.
 echo "[ckanext-scheming] Setting up config-options"
-ckan config-tool $CKAN_INI -s app:main \
+config_set -s app:main \
     "scheming.dataset_fallback = false" \
     "ckanext.dcat.compatibility_mode = false"
