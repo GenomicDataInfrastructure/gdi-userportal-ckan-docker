@@ -3,6 +3,9 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 
 # Installed after every extension's requirements, so these versions win.
+# requirements-constraints.txt is these pins without their hashes (pip checks hashes for everything once a
+# constraints file has one). After editing a pin, regenerate it; CI fails when it is stale:
+#   sed -E '/^[[:space:]]*(#|--hash|$)/d; s/[[:space:]\\]+$//' ckan/requirements-pins.txt > ckan/requirements-constraints.txt
 # certifi 2026.10.19 and later drop the distrusted emSign ECC Root CA - G3.
 certifi==2026.11.20 \
     --hash=sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f

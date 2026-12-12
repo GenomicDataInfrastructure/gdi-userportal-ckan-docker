@@ -30,6 +30,6 @@ jobs:
         uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
 
       - name: Run zizmor
-        run: uvx zizmor --format=github .
+        run: uvx zizmor==1.32.0 --format=github .
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
