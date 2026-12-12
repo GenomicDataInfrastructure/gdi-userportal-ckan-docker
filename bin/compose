@@ -7,4 +7,10 @@
 set -e
 ROOT="$(dirname ${BASH_SOURCE[0]})/.."
 
+# .env is not tracked: every developer owns theirs. Start from the documented defaults.
+if [ ! -f "${ROOT}/.env" ]; then
+    cp "${ROOT}/.env.example" "${ROOT}/.env"
+    echo "bin/compose: created .env from .env.example; edit it for your own values (see docs/metadata-profiles.md to try R8)." >&2
+fi
+
 docker compose -f "${ROOT}/docker-compose.yml" "$@"
