@@ -9,10 +9,11 @@
 # certifi 2026.10.19 and later drop the distrusted emSign ECC Root CA - G3.
 certifi==2026.11.20 \
     --hash=sha256:7422df25243767b9877031a2248cb14d09ddac9beee846f4cef3d5c9191d488f
-# CVE-2026-102268 (authentication bypass) is fixed in PyJWT 2.14.0; CKAN 2.11.5 ships 2.12.1.
+# CVE-2026-102268 (authentication bypass) is fixed in PyJWT 2.14.0; CKAN 2.11.5 shipped 2.12.1 (2.11.7: 2.15.1).
 pyjwt==2.15.1 \
     --hash=sha256:42d59d631f7768a1028a64c7ff581a9bf7519804daf91fc5b6c56e30eec5e193
-# HIGH CVEs in packages CKAN 2.11.5 pins (in its requirements.txt only, so pip check doesn't object):
+# HIGH CVEs in packages CKAN 2.11.5 pinned (in its requirements.txt only, so pip check doesn't object;
+# 2.11.7 pins urllib3 2.8.0 and lxml 6.1.1):
 # urllib3 2.6.3 (CVE-2026-44431, CVE-2026-44432, CVE-2026-97687, CVE-2026-97689)
 urllib3==2.8.0 \
     --hash=sha256:0cf3cae568d36aa9576b28dfb35f11328f1cb974ca7647d9475ebb86c75ac6e3

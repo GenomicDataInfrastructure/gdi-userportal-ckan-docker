@@ -27,7 +27,7 @@ COPY --chown=ckan-sys:ckan-sys requirements-pins.txt requirements-constraints.tx
 
 # ckanext-scheming and ckanext-fluent are pinned to commits, not to a release tag. The scheming commit is the
 # merge of PR #459 (CKAN 2.12 support) and the fluent one carries the 2.12 support (PR #62) and its
-# text-empty fix (PR #64). They are chosen ahead of the CKAN upgrade: the image still runs CKAN 2.11.5, so
+# text-empty fix (PR #64). They are chosen ahead of the CKAN upgrade: the image still runs CKAN 2.11, so
 # nothing at runtime needs them yet. The scheming commit is 50 commits past the 3.1.0 tag; among them is
 # nested repeating_subfields in the web form (PR #446), which the generated schemas use.
 RUN set -eux; \
