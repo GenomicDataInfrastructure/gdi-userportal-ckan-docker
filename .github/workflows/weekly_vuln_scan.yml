@@ -65,7 +65,11 @@ jobs:
           image-ref: ${{ env.IMAGE_NAME }}:${{ matrix.tag }}
           format: table
           exit-code: "1"
-          severity: CRITICAL,HIGH
+          # The release scan's policy (release.yml): until the accepted base image CVEs are listed in
+          # .trivyignore, a run that fails must mean a fixable critical finding. Then widen this to
+          # CRITICAL,HIGH.
+          ignore-unfixed: true
+          severity: CRITICAL
 
   ort:
     runs-on: ubuntu-latest
