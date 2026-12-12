@@ -34,12 +34,12 @@ RUN set -eux; \
         -r "${APP_DIR}/requirements-pins.txt"; \
     python -m pip install --upgrade --no-cache-dir -c "${APP_DIR}/requirements-constraints.txt" pip "setuptools<82,>=44.1.0" wheel; \
     python -m pip install --no-cache-dir -c "${APP_DIR}/requirements-constraints.txt" \
-        -e git+https://github.com/GenomicDataInfrastructure/gdi-userportal-ckanext-gdi-userportal.git@v1.14.3#egg=ckanext-gdi-userportal \
-        -e git+https://github.com/GenomicDataInfrastructure/gdi-userportal-ckanext-dcat.git@v2.5.2#egg=ckanext-dcat \
+        -e git+https://github.com/GenomicDataInfrastructure/gdi-userportal-ckanext-gdi-userportal.git@v1.15.0#egg=ckanext-gdi-userportal \
+        -e git+https://github.com/GenomicDataInfrastructure/gdi-userportal-ckanext-dcat.git@v2.6.1#egg=ckanext-dcat \
         -e git+https://github.com/ckan/ckanext-dataset-series.git@v0.1.1#egg=ckanext-dataset-series \
         -e git+https://github.com/ckan/ckanext-harvest.git@v1.6.2#egg=ckanext-harvest \
         'ckanext-scheming[requirements] @ git+https://github.com/ckan/ckanext-scheming.git@ea79dc58bf1b0019e4336c5d2c2925aa9d7f39ed' \
-        -e git+https://github.com/GenomicDataInfrastructure/gdi-userportal-ckanext-fairdatapoint.git@v1.7.4#egg=ckanext-fairdatapoint \
+        -e git+https://github.com/GenomicDataInfrastructure/gdi-userportal-ckanext-fairdatapoint.git@v1.8.0#egg=ckanext-fairdatapoint \
         -e git+https://github.com/ckan/ckanext-fluent.git@eb5581ac952cd1d0d3ceac78b43adb97e7068895#egg=ckanext-fluent; \
     for requirement in \
         ckanext-gdi-userportal \
